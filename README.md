@@ -23,6 +23,8 @@ A separate single-page version: 15 hand-picked campgrounds from Streaky Bay to L
 direction, scored day by day for the next 7 days (wind speed, offshore or onshore, temperature, rain). It has its own
 map, a 7-day grid and an hour-by-hour table. Live once on main: https://cjmorgan69.github.io/camping/finder/
 It does not use `core.js` and is not part of the daily email.
+Tap ☆ beside a campground (grid, site details or map pop-up) to make it a favourite, then tick ★ Favourites only.
+Favourites are saved on that device only (`eyre-finder-favs`, separate from the main page's list).
 
 ## Daily email
 

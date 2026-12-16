@@ -112,6 +112,10 @@
             <option value="S">South-Facing Coast (SE–SW)</option>
             <option value="W">West-Facing Coast (SW–NW)</option>
           </select>
+          <label for="favOnly" class="inline-flex items-center gap-1.5 text-xs text-slate-300 font-medium cursor-pointer bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5">
+            <input id="favOnly" type="checkbox" onchange="saveFavOnly(); recalculateAndRender()" class="w-4 h-4 accent-amber-400" />
+            ★ Favourites only
+          </label>
         </div>
       </div>
 
@@ -606,6 +610,25 @@
     let mapMarkers = [];
     let showEmbeddedGoogleMap = false;
 
+    // Favourites: saved on this device only
+    const FAV_KEY = "eyre-finder-favs";
+    let FAVS = new Set((() => { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || []; } catch (e) { return []; } })());
+    function toggleFav(ev, id) {
+      if (ev) ev.stopPropagation();
+      FAVS.has(id) ? FAVS.delete(id) : FAVS.add(id);
+      try { localStorage.setItem(FAV_KEY, JSON.stringify([...FAVS])); } catch (e) {}
+      if (mapInstance) mapInstance.closePopup();
+      recalculateAndRender();
+    }
+    function saveFavOnly() {
+      try { localStorage.setItem("eyre-finder-favonly", document.getElementById("favOnly").checked ? "1" : ""); } catch (e) {}
+    }
+    function favStar(id, extra) {
+      const on = FAVS.has(id);
+      return `<button type="button" onclick="toggleFav(event, '${id}')" aria-pressed="${on}" title="${on ? 'Remove from favourites' : 'Add to favourites'}"
+        class="${extra || ''} text-base leading-none ${on ? 'text-amber-300' : 'text-slate-500 hover:text-amber-200'}">${on ? '★' : '☆'}</button>`;
+    }
+
     // =========================================================================
     // 2. WIND & COASTAL ASPECT VECTOR MATHEMATICS
     // =========================================================================
@@ -725,6 +748,7 @@
         windMode: document.getElementById("windModeInput").value,
         minDays: parseInt(document.getElementById("minDaysInput").value, 10),
         region: document.getElementById("regionFilter").value,
+        favOnly: document.getElementById("favOnly").checked,
         coastGroup: document.getElementById("coastFilter").value
       };
     }
@@ -933,7 +957,7 @@
             background:${color};
             width:30px;height:30px;border-radius:9999px;
             display:flex;align-items:center;justify-content:center;
-            border:2px solid #0f172a;box-shadow:0 0 12px ${color};
+            border:${FAVS.has(camp.id) ? '3px solid #fcd34d' : '2px solid #0f172a'};box-shadow:0 0 12px ${color};
             font-size:10px;font-weight:800;color:#0f172a;
           ">
             ${camp.coastCardinal}
@@ -950,13 +974,16 @@
         const marker = L.marker([camp.lat, camp.lon], { icon }).addTo(mapInstance);
         marker.bindPopup(`
           <div class="text-xs space-y-1.5 min-w-[200px]">
-            <div class="font-bold text-sm text-sky-300">${camp.name}</div>
+            <div class="font-bold text-sm text-sky-300">${FAVS.has(camp.id) ? '★ ' : ''}${camp.name}</div>
             <div class="text-slate-300"><strong>Coast Aspect:</strong> Faces ${camp.coastCardinal} (${camp.coastFacingDeg}°) • ${camp.proximityMeters}m to water</div>
             <div class="text-slate-300"><strong>Offshore Shelter:</strong> ${camp.idealOffshoreText}</div>
             <div class="text-emerald-300 font-semibold">${idealDaysCount} Ideal Day(s) in next 7 days</div>
             <div class="pt-1 flex gap-1.5">
               <button onclick="zoomToCampground('${camp.id}')" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-semibold py-1 px-2 rounded text-center">
                 🔍 Zoom Beach
+              </button>
+              <button onclick="toggleFav(event, '${camp.id}')" class="bg-slate-700 hover:bg-slate-600 text-amber-300 font-semibold py-1 px-2 rounded text-center">
+                ${FAVS.has(camp.id) ? '★' : '☆'}
               </button>
               <button onclick="selectCampground('${camp.id}')" class="flex-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold py-1 px-2 rounded text-center">
                 Hourly Data ↓
@@ -990,6 +1017,7 @@
       evaluatedSites = CAMPGROUNDS
         .filter(c => criteria.region === "ALL" || c.region === criteria.region)
         .filter(c => criteria.coastGroup === "ALL" || c.coastGroup === criteria.coastGroup)
+        .filter(c => !criteria.favOnly || FAVS.has(c.id))
         .map(c => evaluateCampground(c, criteria))
         .filter(Boolean);
 
@@ -1054,7 +1082,7 @@
                   Faces ${win.camp.coastCardinal} (${win.camp.proximityMeters}m to water)
                 </span>
               </div>
-              <div class="font-bold text-sm text-white">${win.camp.name}</div>
+              <div class="font-bold text-sm text-white">${FAVS.has(win.camp.id) ? '<span class="text-amber-300">★</span> ' : ''}${win.camp.name}</div>
               <div class="text-[11px] text-slate-400">
                 Avg Daytime Wind: <strong class="text-slate-200">${win.avgWind} km/h</strong> • Peak Temp: <strong class="text-amber-300">${win.maxTemp}°C</strong> • ${win.camp.access}
               </div>
@@ -1073,7 +1101,10 @@
       const body = document.getElementById("matrixBody");
 
       if (!evaluatedSites.length) {
-        body.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-slate-400">No sites match current filter.</td></tr>`;
+        const msg = getCriteria().favOnly && !FAVS.size
+          ? "No favourites yet. Untick Favourites only, then tap ☆ next to a campground."
+          : "No sites match current filter.";
+        body.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-slate-400">${msg}</td></tr>`;
         return;
       }
 
@@ -1091,6 +1122,7 @@
           <tr onclick="selectCampground('${camp.id}')" class="cursor-pointer transition ${isSelected ? 'bg-sky-500/10' : 'hover:bg-white/5'}">
             <td class="py-3 px-3">
               <div class="font-bold text-white flex items-center gap-1.5">
+                ${favStar(camp.id)}
                 <span>${camp.name}</span>
               </div>
               <div class="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
@@ -1154,7 +1186,7 @@
     function renderSiteDetail(siteId) {
       const container = document.getElementById("detailContent");
       const item = evaluatedSites.find(x => x.camp.id === siteId) || evaluatedSites[0];
-      if (!item) return;
+      if (!item) { container.innerHTML = ""; return; }
 
       const { camp, days } = item;
 
@@ -1162,6 +1194,7 @@
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-white/10">
           <div>
             <div class="flex flex-wrap items-center gap-2">
+              ${favStar(camp.id, 'text-xl')}
               <h2 class="text-lg font-bold text-white">${camp.name}</h2>
               <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30">
                 Coast Faces ${camp.coastCardinal} (${camp.coastFacingDeg}°)
@@ -1349,6 +1382,7 @@
 
     // Boot application
     window.addEventListener("DOMContentLoaded", () => {
+      try { document.getElementById("favOnly").checked = localStorage.getItem("eyre-finder-favonly") === "1"; } catch (e) {}
       fetchAllForecasts();
     });
   </script>
