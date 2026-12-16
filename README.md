@@ -11,6 +11,13 @@ Live: https://cjmorgan69.github.io/camping/
 - Settings and the campground list are cached in the browser. Double-tap Refresh to reload the campground list.
 - Shared logic is in `core.js`, used by both the page and the daily report.
 
+## Coastal Camping Window Finder (`finder/`)
+
+A separate single-page version: 15 hand-picked campgrounds from Streaky Bay to Lipson Cove, each with a set beach
+direction, scored day by day for the next 7 days (wind speed, offshore or onshore, temperature, rain). It has its own
+map, a 7-day grid and an hour-by-hour table. Live once on main: https://cjmorgan69.github.io/camping/finder/
+It does not use `core.js` and is not part of the daily email.
+
 ## Daily email
 
 `.github/workflows/daily-report.yml` runs `report/daily.js` every morning (about 6 am Adelaide time). It finds the best
