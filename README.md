@@ -9,6 +9,9 @@ Live: https://cjmorgan69.github.io/camping/
 - Coast direction is worked out from the OpenStreetMap coastline near each site (sea is on the right of a coastline way).
 - Forecasts come from Open-Meteo, in Adelaide time.
 - Settings and the campground list are cached in the browser. Double-tap Refresh to reload the campground list.
+- Above the grid: Hide caravan parks (tagged caravan_site in OpenStreetMap, or named Caravan Park, Tourist Park,
+  Holiday Park, BIG4 or Discovery Park) and Favourites only. Tap ☆ beside a campground to make it a favourite;
+  favourites are saved on that device only (`eyre-camp-favs`). The daily email ignores both.
 - Shared logic is in `core.js`, used by both the page and the daily report.
 
 ## Coastal Camping Window Finder (`finder/`)

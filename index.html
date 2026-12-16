@@ -130,7 +130,12 @@ dialog::backdrop{background:rgba(10,25,25,.55)}
 .form2 input,.form2 select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;width:100%;min-width:0}
 .coastinfo{font-size:.88rem;color:var(--sea);min-height:1.3em}
 .dlg .btnrow{justify-content:flex-end}
-.mine{color:var(--sand);font-size:.75rem;font-weight:700;margin-left:4px}
+.mine{color:var(--sand);font-size:.72rem;font-weight:700;margin-left:4px}
+.fav{border:none;background:none;padding:2px 6px 2px 0;font-size:1.05rem;line-height:1;color:var(--muted);cursor:pointer}
+.fav.on{color:var(--sand)}
+.chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer;min-height:32px}
+.chk input{width:18px;height:18px;accent-color:var(--sea);margin:0}
+.wfav{color:var(--sand)}
 button.danger{color:var(--bad);border-color:var(--bad)}
 @media (max-width:480px){.form2{grid-template-columns:1fr}#map{height:220px}}
 footer{font-size:.8rem;color:var(--muted);display:grid;gap:6px}
@@ -199,12 +204,14 @@ footer a{color:var(--sea)}
       </select>
       <label for="sort" class="status">Sort</label>
       <select id="sort"><option value="score">Best weather first</option><option value="name">Name</option><option value="lat">North to south</option></select>
+      <label class="status chk" for="hideCaravan"><input type="checkbox" id="hideCaravan"> Hide caravan parks</label>
+      <label class="status chk" for="favOnly"><input type="checkbox" id="favOnly"> Favourites only</label>
     </div>
     <div class="legend">
       <span><i style="background:var(--ideal)"></i>Part of a full window, offshore or calm</span>
       <span><i style="background:var(--ideal-soft)"></i>Good hours, not a full window</span>
       <span><i style="background:var(--fair-soft)"></i>Only cross-shore hours</span>
-      <span>Number = good hours that day. Tap a campground for the hourly view.</span>
+      <span>Number = good hours that day. Tap a campground for the hourly view, or ☆ to make it a favourite (saved on this device).</span>
     </div>
     <div class="gridwrap"><table class="grid" id="grid"></table></div>
   </section>
@@ -240,12 +247,14 @@ footer a{color:var(--sea)}
 const CACHE_KEY = "eyre-camp-geo-v3";
 // Shared data and logic (campgrounds, coastline maths, forecasts, window finding) live in core.js.
 
-const DEF = {maxWind:15,maxGust:30,calm:6,dirMode:"cross",tMin:18,tMax:32,nMin:10,rain:20,minHrs:12,coastKm:1,days:"10",region:"all",sort:"score"};
+const DEF = {maxWind:15,maxGust:30,calm:6,dirMode:"cross",tMin:18,tMax:32,nMin:10,rain:20,minHrs:12,coastKm:1,days:"10",region:"all",sort:"score",hideCaravan:false,favOnly:false};
 let S = load("eyre-camp-settings", DEF);
 S = Object.assign({}, DEF, S);
 let SITES = [];      // {id,name,lat,lon,facing,coastKm,src,est,region}
 let WX = {};         // site id -> {time[],t[],app[],p[],pp[],ws[],wd[],wg[],day[]}
 let openId = null;
+const FAV_KEY = "eyre-camp-favs";
+let FAVS = new Set(load(FAV_KEY, []));
 
 function load(k, d){ try{ const v = JSON.parse(localStorage.getItem(k)); return v ?? d; }catch(e){ return d; } }
 function save(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
@@ -280,8 +289,16 @@ const arrow = d => `<svg class="arr" viewBox="0 0 14 14" style="transform:rotate
 
 /* ---------- render ---------- */
 let RES = {};
+// Caravan parks: tagged as one in OpenStreetMap, or named like one
+const isCaravan = s => s.kind === "Caravan park" || /caravan park|tourist park|holiday park|big ?4|discovery park/i.test(s.name);
 function visibleSites(){
-  return SITES.filter(s => (s.src === "custom" || s.src === "council" || s.coastKm == null || s.coastKm <= S.coastKm) &&(S.region === "all" || region(s.lat, s.lon) === S.region));
+  return SITES.filter(s => (s.src === "custom" || s.src === "council" || s.coastKm == null || s.coastKm <= S.coastKm) &&(S.region === "all" || region(s.lat, s.lon) === S.region)
+    && !(S.hideCaravan && isCaravan(s)) && (!S.favOnly || FAVS.has(s.id)));
+}
+const favBtn = s => { const on = FAVS.has(s.id); return `<button type="button" class="fav${on?" on":""}" data-fav="${esc(s.id)}" aria-pressed="${on}" aria-label="${on?"Remove from":"Add to"} favourites: ${esc(s.name)}">${on?"★":"☆"}</button>`; };
+function toggleFav(id){
+  FAVS.has(id) ? FAVS.delete(id) : FAVS.add(id);
+  save(FAV_KEY, [...FAVS]); render();
 }
 function render(){
   RES = {}; SITES.forEach(s => RES[s.id] = analyse(s));
@@ -301,7 +318,7 @@ function renderWins(){
     const w = WX[r.site.id], ideal = r.offPct >= 70;
     return `<button class="win" type="button" data-id="${esc(r.site.id)}">
       <span class="badge">${compassSVG(r.site.facing)}</span>
-      <span class="site">${esc(r.site.name)} <span class="chip ${ideal?"ideal":"fair"}">${ideal?"mostly offshore":"some cross-shore"}</span></span>
+      <span class="site">${FAVS.has(r.site.id)?`<span class="wfav" aria-label="Favourite">★</span> `:""}${esc(r.site.name)} <span class="chip ${ideal?"ideal":"fair"}">${ideal?"mostly offshore":"some cross-shore"}</span></span>
       <span class="hrs num">${r.n}<small>hours</small></span>
       <span class="when">${whenText(w, r)} · wind up to ${Math.round(r.wmax)} km/h (gusts ${Math.round(r.gmax)}), mostly ${compass(r.dir)} · ${Math.round(r.tmin)} to ${Math.round(r.tmax)} °C · coast faces ${compass(r.site.facing)}</span>
     </button>`;
@@ -316,7 +333,7 @@ function renderGrid(){
   let h = `<thead><tr><th class="s">Campground · coast faces</th>${days.map(d=>`<th>${dayName(d).replace(/ \w+$/,"")}</th>`).join("")}</tr></thead><tbody>`;
   for (const s of list){
     const R = RES[s.id];
-    h += `<tr class="row" tabindex="0" data-id="${esc(s.id)}"><td class="name" title="${esc(s.name)}">${s.src==="custom"?`<span class="mine">★</span> `:""}${esc(s.name)}<span class="f">${compass(s.facing)}${s.est?"?":""}</span></td>`;
+    h += `<tr class="row" tabindex="0" data-id="${esc(s.id)}"><td class="name" title="${esc(s.name)}">${favBtn(s)}${esc(s.name)}${s.src==="custom"?`<span class="mine">yours</span>`:""}<span class="f">${compass(s.facing)}${s.est?"?":""}</span></td>`;
     for (const d of days){
       const o = R.byDay[d] || {good:0, ideal:0, win:false};
       const cls = o.win && o.ideal ? "p3" : o.ideal ? "p2" : o.good ? "p1" : "";
@@ -328,7 +345,9 @@ function renderGrid(){
   h += `</tbody>`;
   const gw = document.querySelector(".gridwrap");
   gw.style.setProperty("--gw", (gw.clientWidth - 12) + "px");
-  $("grid").innerHTML = list.length ? h :`<tbody><tr><td class="empty">No campgrounds in this area within ${S.coastKm} km of the sea.</td></tr></tbody>`;
+  const none = S.favOnly && !FAVS.size ? "No favourites yet. Untick Favourites only, then tap ☆ next to a campground."
+    : `No campgrounds in this area within ${S.coastKm} km of the sea${S.favOnly ? " among your favourites" : ""}${S.hideCaravan ? " (caravan parks hidden)" : ""}.`;
+  $("grid").innerHTML = list.length ? h :`<tbody><tr><td class="empty">${none}</td></tr></tbody>`;
 }
 function detail(s){
   const w = WX[s.id], R = RES[s.id];
@@ -349,7 +368,7 @@ function detail(s){
   const wins = R.wins.length ? R.wins.map(r => `<li>${whenText(w, r)} (${r.n} h, ${r.offPct}% offshore or calm)</li>`).join("") : `<li>No window of ${S.minHrs} hours or more.</li>`;
   return `<div class="dbox">
     <div class="dhead">${compassSVG(s.facing)}<div><b>${esc(s.name)}</b><div class="note">Coast faces ${compass(s.facing)} (${Math.round(s.facing)}°${s.fixed?", local knowledge":s.est?", estimated":""}), so offshore wind is ${s.off ? `anything from ${compass(s.off[0])} round through ${compass((s.off[0]+s.off[1])/2)} to ${compass(s.off[1])}, not including ${compass(s.off[0])} and ${compass(s.off[1])} themselves` : `from the ${compass(s.facing+180)}`}. ${coast}. ${src}.</div></div>
-    <a href="https://www.google.com/maps/search/?api=1&query=${s.lat.toFixed(5)},${s.lon.toFixed(5)}" target="_blank" rel="noopener">Open in Maps</a>${s.src==="custom"?`<button type="button" class="danger" data-remove="${esc(s.id)}">Remove</button>`:""}</div>
+    <a href="https://www.google.com/maps/search/?api=1&query=${s.lat.toFixed(5)},${s.lon.toFixed(5)}" target="_blank" rel="noopener">Open in Maps</a><button type="button" data-fav="${esc(s.id)}" aria-pressed="${FAVS.has(s.id)}">${FAVS.has(s.id)?"★ Favourite":"☆ Add to favourites"}</button>${s.src==="custom"?`<button type="button" class="danger" data-remove="${esc(s.id)}">Remove</button>`:""}</div>
     <ul class="note" style="margin:0;padding-left:18px">${wins}</ul>
     <div class="note">Each column is one hour: bar colour (green offshore or calm, yellow cross-shore, red fails), time, arrow showing where the wind blows to, wind and gust km/h, temperature, rain chance. Shaded columns are night.</div>
     <div class="hours">${strip}</div>
@@ -369,7 +388,9 @@ const RANGES = ["maxWind","maxGust","calm","tMin","tMax","nMin","rain","minHrs",
 function syncInputs(){
   RANGES.forEach(k => { $(k).value = S[k]; $(k+"V").textContent = S[k]; });
   ["dirMode","days","region","sort"].forEach(k => $(k).value = S[k]);
+  ["hideCaravan","favOnly"].forEach(k => $(k).checked = !!S[k]);
 }
+["hideCaravan","favOnly"].forEach(k => $(k).addEventListener("change", e => { S[k] = e.target.checked; save("eyre-camp-settings", S); if (SITES.length && Object.keys(WX).length) render(); }));
 RANGES.forEach(k => $(k).addEventListener("input", e => { S[k] = +e.target.value; $(k+"V").textContent = S[k]; save("eyre-camp-settings", S); if (SITES.length && Object.keys(WX).length) render(); }));
 ["dirMode","region","sort"].forEach(k => $(k).addEventListener("change", e => { S[k] = e.target.value; save("eyre-camp-settings", S); render(); }));
 $("days").addEventListener("change", e => { S.days = e.target.value; save("eyre-camp-settings", S); run(false); });
@@ -378,6 +399,8 @@ $("refresh").addEventListener("dblclick", () => run(true));
 
 function toggle(id){ openId = openId === id ? null : id; renderGrid(); }
 $("grid").addEventListener("click", e => {
+  const fv = e.target.closest("[data-fav]");
+  if (fv){ toggleFav(fv.dataset.fav); return; }
   const rm = e.target.closest("[data-remove]");
   if (rm){
     // two taps to remove, since the viewer has no confirm dialog
@@ -386,7 +409,7 @@ $("grid").addEventListener("click", e => {
   }
   const r = e.target.closest(".row"); if (r) toggle(r.dataset.id);
 });
-$("grid").addEventListener("keydown", e => { const r = e.target.closest(".row"); if (r && (e.key==="Enter"||e.key===" ")){ e.preventDefault(); toggle(r.dataset.id); } });
+$("grid").addEventListener("keydown", e => { if (e.target.closest("button")) return; const r = e.target.closest(".row"); if (r && (e.key==="Enter"||e.key===" ")){ e.preventDefault(); toggle(r.dataset.id); } });
 $("wins").addEventListener("click", e => {
   const b = e.target.closest(".win"); if (!b) return;
   openId = b.dataset.id; S.region = "all"; $("region").value = "all"; renderGrid();
