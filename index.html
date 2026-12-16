@@ -77,6 +77,17 @@ button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visi
 .chip.ideal{background:var(--ideal-soft);color:var(--ideal)}
 .chip.fair{background:var(--fair-soft);color:var(--fair)}
 .empty{color:var(--muted);font-style:italic}
+/* overview map */
+#campMap{height:420px;border-radius:8px;border:1px solid var(--line);z-index:0;background:var(--none)}
+@media (max-width:600px){#campMap{height:340px}}
+.cm{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 9px/1 var(--body);color:#0e1716;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
+.cm.g{background:#2fbf7a}.cm.a{background:#e2c158}.cm.r{background:#e57b6d}
+.cm.fv{outline:3px solid var(--sand);outline-offset:1px}
+.leaflet-popup-content{margin:10px 12px;font:14px/1.4 var(--body)}
+.pop{display:grid;gap:6px;min-width:190px}
+.pop b{font-size:15px}
+.pop .btnrow button{padding:6px 10px;font-size:13px}
+.mapnote{font-size:.82rem;color:var(--muted)}
 /* compass */
 .compass{width:38px;height:38px;flex:none}
 .compass circle{fill:none;stroke:var(--line);stroke-width:2}
@@ -192,6 +203,17 @@ footer a{color:var(--sea)}
   </section>
 
   <section class="panel">
+    <h2>Map</h2>
+    <div id="campMap" role="region" aria-label="Map of campgrounds"></div>
+    <div class="legend">
+      <span><i style="background:#2fbf7a"></i>Has a full window</span>
+      <span><i style="background:#e2c158"></i>Some good hours</span>
+      <span><i style="background:#e57b6d"></i>No good hours</span>
+      <span>Letters and dashed line = the way the beach faces. Gold ring = favourite. Switch satellite or street at top right.</span>
+    </div>
+  </section>
+
+  <section class="panel">
     <h2>Campgrounds by day</h2>
     <div class="filters">
       <label for="region" class="status">Area</label>
@@ -302,8 +324,55 @@ function toggleFav(id){
 }
 function render(){
   RES = {}; SITES.forEach(s => RES[s.id] = analyse(s));
-  renderWins(); renderGrid();
+  renderWins(); renderGrid(); renderMap();
 }
+
+/* ---------- overview map ---------- */
+let cmap = null, cmLayer = null, cmFitted = false;
+function ahead(lat, lon, brg, km){
+  // point km away on bearing brg (short distances, flat-earth is fine)
+  return [lat + km*Math.cos(rad(brg))/110.574, lon + km*Math.sin(rad(brg))/(111.32*Math.cos(rad(lat)))];
+}
+function renderMap(){
+  if (!window.L) { $("campMap").innerHTML = `<p class="note" style="padding:12px">The map did not load.</p>`; return; }
+  if (!cmap){
+    const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {maxZoom:19, attribution:"Imagery © Esri, Maxar, Earthstar Geographics"});
+    const labels = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {maxZoom:19});
+    const street = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"© OpenStreetMap"});
+    const satGroup = L.layerGroup([sat, labels]);
+    cmap = L.map("campMap", {layers:[satGroup], scrollWheelZoom:false}).setView([-34.2, 135.4], 7);
+    L.control.layers({"Satellite":satGroup, "Street":street}, null, {collapsed:false}).addTo(cmap);
+    cmLayer = L.layerGroup().addTo(cmap);
+  }
+  cmLayer.clearLayers();
+  const list = visibleSites().filter(s => RES[s.id]), pts = [];
+  for (const s of list){
+    const R = RES[s.id], good = Object.values(R.byDay).some(o => o.good);
+    const c = R.wins.length ? "g" : good ? "a" : "r", fav = FAVS.has(s.id);
+    L.polyline([[s.lat, s.lon], ahead(s.lat, s.lon, s.facing, 2.5)], {color:"#7fe3e6", weight:2, dashArray:"4 4", opacity:.9, interactive:false}).addTo(cmLayer);
+    const icon = L.divIcon({className:"", html:`<div class="cm ${c}${fav?" fv":""}">${compass(s.facing)}</div>`, iconSize:[26,26], iconAnchor:[13,13]});
+    const w = WX[s.id], best = R.wins[0];
+    const pop = `<div class="pop"><b>${fav?"★ ":""}${esc(s.name)}</b>
+      <span>Coast faces ${compass(s.facing)}${s.est?" (estimated)":""}${isCaravan(s)?" · caravan park":""}</span>
+      <span>${best ? `Best window: ${whenText(w, best)} (${best.n} h)` : good ? "Some good hours, no full window" : "No good hours in this forecast"}</span>
+      <div class="btnrow"><button type="button" class="primary" data-open="${esc(s.id)}">Hourly view</button><button type="button" data-fav="${esc(s.id)}">${fav?"★ Favourite":"☆ Favourite"}</button></div></div>`;
+    L.marker([s.lat, s.lon], {icon, title:s.name, riseOnHover:true}).bindPopup(pop).addTo(cmLayer);
+    pts.push([s.lat, s.lon]);
+  }
+  if (!cmFitted && pts.length){ cmap.fitBounds(pts, {padding:[20,20], maxZoom:11}); cmFitted = true; }
+  setTimeout(() => cmap.invalidateSize(), 50);
+}
+$("campMap").addEventListener("click", e => {
+  const fv = e.target.closest("[data-fav]");
+  if (fv){ cmap.closePopup(); toggleFav(fv.dataset.fav); return; }
+  const op = e.target.closest("[data-open]");
+  if (op){
+    cmap.closePopup(); openId = op.dataset.open;
+    if (!visibleSites().some(s => s.id === openId)){ S.region = "all"; $("region").value = "all"; }
+    renderGrid();
+    document.querySelector(`.row[data-id="${CSS.escape(openId)}"]`)?.scrollIntoView({behavior:"smooth", block:"start"});
+  }
+});
 function renderWins(){
   let all = [];
   visibleSites().forEach(s => RES[s.id]?.wins.forEach(r => all.push(r)));
