@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eyre Peninsula & Port Lincoln Coastal Camping Opportunity Finder</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet CSS & JS for Interactive Keyless Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body {
+      background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #1e293b 100%);
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .glass-card {
+      background: rgba(30, 41, 59, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    #map {
+      height: 460px;
+      width: 100%;
+      border-radius: 0.75rem;
+      z-index: 10;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .leaflet-control-layers {
+      background: #0f172a !important;
+      color: #f8fafc !important;
+      border: 1px solid rgba(255, 255, 255, 0.2) !important;
+      border-radius: 0.5rem !important;
+      padding: 6px 10px !important;
+      font-size: 11px !important;
+    }
+    .leaflet-control-layers label {
+      margin-bottom: 3px;
+      cursor: pointer;
+    }
+    input[type="range"] {
+      accent-color: #38bdf8;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-16">
+
+  <!-- Header -->
+  <header class="border-b border-white/10 bg-slate-900/60 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">🏕️🌊</span>
+          <h1 class="text-xl md:text-2xl font-bold tracking-tight bg-gradient-to-r from-sky-300 via-teal-200 to-indigo-300 bg-clip-text text-transparent">
+            Eyre Peninsula Coastal Camping Window Finder
+          </h1>
+        </div>
+        <p class="text-xs md:text-sm text-slate-400 mt-0.5">
+          Port Lincoln &amp; Eyre Peninsula • Coastline Aspect, Offshore Wind Shelter &amp; 7-Day Opportunity Scanner
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="statusBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-sky-500/20 text-sky-300 border border-sky-500/30">
+          <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+          Fetching live Open-Meteo forecasts...
+        </span>
+        <button onclick="openAddModal()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white transition shadow">
+          + Add Custom WikiCamps Spot
+        </button>
+        <button onclick="fetchAllForecasts()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-slate-600 text-slate-200 transition">
+          ↻ Refresh
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 mt-6 space-y-6">
+
+    <!-- Control Bar: Ideal Window Criteria -->
+    <section class="glass-card rounded-xl p-5 shadow-xl">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-4 border-b border-white/10">
+        <div>
+          <h2 class="text-base font-semibold text-white flex items-center gap-2">
+            <span>🎯</span> Ideal Camping Window Criteria (Daylight Hours: 7:00 AM – 7:00 PM)
+          </h2>
+          <p class="text-xs text-slate-400">
+            Adjust sliders to immediately recalculate camping suitability scores and ideal weather windows across all coastal campgrounds.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-xs text-slate-300 font-medium">Region:</label>
+          <select id="regionFilter" onchange="recalculateAndRender()" class="bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white">
+            <option value="ALL">All Eyre Peninsula (15 Sites)</option>
+            <option value="Port Lincoln & Lincoln NP">Port Lincoln &amp; Lincoln NP</option>
+            <option value="Coffin Bay & Lower West">Coffin Bay &amp; Lower West Coast</option>
+            <option value="West Coast (Elliston to Streaky Bay)">Central/Upper West Coast</option>
+            <option value="Spencer Gulf (East Coast)">Spencer Gulf (East Coast)</option>
+          </select>
+          <select id="coastFilter" onchange="recalculateAndRender()" class="bg-slate-800 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-white">
+            <option value="ALL">Any Coast Aspect (N/E/S/W)</option>
+            <option value="N">North-Facing Coast (NW–NE)</option>
+            <option value="E">East-Facing Coast (NE–SE)</option>
+            <option value="S">South-Facing Coast (SE–SW)</option>
+            <option value="W">West-Facing Coast (SW–NW)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5 pt-4">
+        <!-- Max Wind Speed -->
+        <div class="bg-slate-900/50 p-3.5 rounded-lg border border-white/5">
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-slate-300 font-medium">💨 Max Wind Speed</span>
+            <span id="maxWindVal" class="font-bold text-sky-300">20 km/h</span>
+          </div>
+          <input id="maxWindInput" type="range" min="8" max="35" step="1" value="20" oninput="updateCriteriaUI()" class="w-full" />
+          <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+            <span>Calm (8 km/h)</span>
+            <span>Breezy (35 km/h)</span>
+          </div>
+        </div>
+
+        <!-- Temp Range -->
+        <div class="bg-slate-900/50 p-3.5 rounded-lg border border-white/5">
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-slate-300 font-medium">🌡️ Min Daytime Temp</span>
+            <span id="minTempVal" class="font-bold text-amber-300">18 °C</span>
+          </div>
+          <input id="minTempInput" type="range" min="12" max="28" step="1" value="18" oninput="updateCriteriaUI()" class="w-full" />
+          <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+            <span>Cool (12°C)</span>
+            <span>Warm (28°C)</span>
+          </div>
+        </div>
+
+        <!-- Max Rain -->
+        <div class="bg-slate-900/50 p-3.5 rounded-lg border border-white/5">
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-slate-300 font-medium">🌧️ Max Daily Rain</span>
+            <span id="maxRainVal" class="font-bold text-teal-300">0.2 mm</span>
+          </div>
+          <input id="maxRainInput" type="range" min="0" max="3" step="0.2" value="0.2" oninput="updateCriteriaUI()" class="w-full" />
+          <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+            <span>0.0 mm (Dry)</span>
+            <span>3.0 mm</span>
+          </div>
+        </div>
+
+        <!-- Wind Alignment Mode -->
+        <div class="bg-slate-900/50 p-3.5 rounded-lg border border-white/5">
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-slate-300 font-medium">🧭 Wind-to-Coast Rule</span>
+          </div>
+          <select id="windModeInput" onchange="updateCriteriaUI()" class="w-full bg-slate-800 border border-slate-700 rounded px-2 py-1.5 text-xs text-white mt-0.5">
+            <option value="offshore_or_calm" selected>Offshore Wind OR Very Light (&le;12 km/h)</option>
+            <option value="strict_offshore">Strictly Offshore Winds Only</option>
+            <option value="not_onshore">Offshore or Cross-shore (No Onshore)</option>
+            <option value="any">Any Wind Direction (Speed Only)</option>
+          </select>
+          <p class="text-[10px] text-slate-400 mt-1">
+            Offshore = wind blowing from land out to sea.
+          </p>
+        </div>
+
+        <!-- Min Consecutive Days -->
+        <div class="bg-slate-900/50 p-3.5 rounded-lg border border-white/5">
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-slate-300 font-medium">📅 Window Length</span>
+            <span id="minDaysVal" class="font-bold text-indigo-300">1+ Days</span>
+          </div>
+          <input id="minDaysInput" type="range" min="1" max="4" step="1" value="1" oninput="updateCriteriaUI()" class="w-full" />
+          <div class="flex justify-between text-[10px] text-slate-500 mt-1">
+            <span>Single Day</span>
+            <span>4+ Day Trip</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Map + Top Windows Overview -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Map Column -->
+      <div class="lg:col-span-7 glass-card rounded-xl p-4 flex flex-col justify-between">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-white">🗺️ Keyless Satellite &amp; Terrain Map (Google / Esri / OSM)</h3>
+            <p class="text-xs text-slate-400">Zoom in to inspect beach orientation and dunes, or switch map styles below (no API key needed).</p>
+          </div>
+          <!-- Quick Map Style Switcher Buttons -->
+          <div class="flex items-center gap-1 bg-slate-900/80 p-1 rounded-lg border border-white/10 text-[11px]">
+            <button onclick="setBaseMap('googleHybrid')" id="btn-googleHybrid" class="px-2 py-1 rounded font-semibold bg-sky-500 text-slate-950 transition">
+              🛰️ Google Sat
+            </button>
+            <button onclick="setBaseMap('googleTerrain')" id="btn-googleTerrain" class="px-2 py-1 rounded font-semibold text-slate-300 hover:text-white transition">
+              ⛰️ Google Terrain
+            </button>
+            <button onclick="setBaseMap('esriSat')" id="btn-esriSat" class="px-2 py-1 rounded font-semibold text-slate-300 hover:text-white transition">
+              🌏 Esri Sat
+            </button>
+            <button onclick="setBaseMap('osm')" id="btn-osm" class="px-2 py-1 rounded font-semibold text-slate-300 hover:text-white transition">
+              🗺️ Street
+            </button>
+          </div>
+        </div>
+
+        <div id="map"></div>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between text-[11px] text-slate-400 gap-2">
+          <div class="flex items-center gap-3">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span> Ideal Window</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Fair</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></span> Exposed/Windy</span>
+            <span class="text-sky-300">• Cyan Line = Beach Facing Direction</span>
+          </div>
+          <span id="lastUpdatedText">Updated: --</span>
+        </div>
+      </div>
+
+      <!-- Top Windows Leaderboard -->
+      <div class="lg:col-span-5 glass-card rounded-xl p-4 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-semibold text-white">🏆 Top Upcoming Coastal Camping Windows</h3>
+            <p class="text-xs text-slate-400">Ranked by consecutive ideal days, low wind, offshore shelter &amp; warmth</p>
+          </div>
+          <span id="windowCountBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+            -- Windows
+          </span>
+        </div>
+        <div id="topWindowsContainer" class="space-y-2.5 overflow-y-auto max-h-[430px] pr-1">
+          <!-- Dynamically populated -->
+        </div>
+      </div>
+    </div>
+
+    <!-- 7-Day Matrix Table Across All Campgrounds -->
+    <section class="glass-card rounded-xl p-5 shadow-xl">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base font-semibold text-white flex items-center gap-2">
+            <span>📊</span> 7-Day Coastal Campground Opportunity Matrix
+          </h2>
+          <p class="text-xs text-slate-400">
+            Each cell shows daytime avg wind speed, wind direction, offshore/onshore status, and max temp. Click any campground row for hourly breakdown &amp; embedded satellite view.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">★ Ideal Window</span>
+          <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">Offshore Wind</span>
+          <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Cross-shore</span>
+          <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">Onshore</span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr id="matrixHeaderRow" class="border-b border-white/10 text-[11px] uppercase text-slate-400">
+              <th class="py-2.5 px-3 min-w-[230px]">Campground &amp; Coast Orientation</th>
+              <!-- 7 day headers injected here -->
+            </tr>
+          </thead>
+          <tbody id="matrixBody" class="divide-y divide-white/10 text-xs">
+            <!-- Rows injected here -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Selected Campground Detailed Hourly Inspector -->
+    <section id="detailSection" class="glass-card rounded-xl p-5 shadow-xl">
+      <div id="detailContent">
+        <!-- Populated when a campground is clicked -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal to Add Custom WikiCamps Spot -->
+  <div id="addSpotModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+    <div class="glass-card rounded-xl max-w-md w-full p-5 border border-white/20 shadow-2xl">
+      <div class="flex justify-between items-center pb-3 border-b border-white/10">
+        <h3 class="text-base font-bold text-white">+ Add Custom Coastal Campground</h3>
+        <button onclick="closeAddModal()" class="text-slate-400 hover:text-white text-lg">&times;</button>
+      </div>
+      <form onsubmit="handleAddCustomSpot(event)" class="space-y-3 mt-4 text-xs">
+        <div>
+          <label class="block text-slate-300 mb-1">Campground Name (as on WikiCamps / Parks SA)</label>
+          <input id="customName" type="text" required placeholder="e.g., Sleaford Bay Bush Camp" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Latitude (South is negative)</label>
+            <input id="customLat" type="number" step="0.0001" required placeholder="-34.8950" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white" />
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Longitude</label>
+            <input id="customLon" type="number" step="0.0001" required placeholder="135.7850" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Coast Facing Direction (Toward Sea)</label>
+            <select id="customFacing" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white">
+              <option value="0">N (0° - Faces North)</option>
+              <option value="45">NE (45° - Faces North-East)</option>
+              <option value="90">E (90° - Faces East)</option>
+              <option value="135">SE (135° - Faces South-East)</option>
+              <option value="180" selected>S (180° - Faces South)</option>
+              <option value="225">SW (225° - Faces South-West)</option>
+              <option value="270">W (270° - Faces West)</option>
+              <option value="315">NW (315° - Faces North-West)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Proximity to Coast (meters)</label>
+            <input id="customDist" type="number" required value="50" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-300 mb-1">Region</label>
+            <select id="customRegion" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white">
+              <option value="Port Lincoln & Lincoln NP">Port Lincoln &amp; Lincoln NP</option>
+              <option value="Coffin Bay & Lower West">Coffin Bay &amp; Lower West</option>
+              <option value="West Coast (Elliston to Streaky Bay)">Central/Upper West Coast</option>
+              <option value="Spencer Gulf (East Coast)">Spencer Gulf (East Coast)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-300 mb-1">Vehicle Access</label>
+            <input id="customAccess" type="text" value="2WD / 4WD" class="w-full bg-slate-800 border border-slate-600 rounded px-3 py-2 text-white" />
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" onclick="closeAddModal()" class="px-3 py-2 rounded bg-slate-700 text-slate-300">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold">Fetch Weather &amp; Add</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CURATED EYRE PENINSULA & PORT LINCOLN COASTAL CAMPGROUNDS (WikiCamps / Parks SA)
+    // =========================================================================
+    const CAMPGROUNDS = [
+      {
+        id: "september-beach",
+        name: "September Beach Campground",
+        region: "Port Lincoln & Lincoln NP",
+        authority: "Lincoln National Park (NPWS SA)",
+        lat: -34.7344,
+        lon: 135.9950,
+        proximityMeters: 60,
+        coastCardinal: "NNE",
+        coastGroup: "N",
+        coastFacingDeg: 25,
+        idealOffshoreText: "S / SSW / SW winds",
+        access: "2WD (Unsealed road)",
+        facilities: "Drop toilets, fire pits (seasonal), shaded sites behind low dunes",
+        description: "Sheltered white-sand beach facing NNE. Well protected during southerly and south-westerly breezes."
+      },
+      {
+        id: "surfleet-cove",
+        name: "Surfleet Cove Campground",
+        region: "Port Lincoln & Lincoln NP",
+        authority: "Lincoln National Park (NPWS SA)",
+        lat: -34.7492,
+        lon: 135.9467,
+        proximityMeters: 40,
+        coastCardinal: "NW",
+        coastGroup: "W",
+        coastFacingDeg: 310,
+        idealOffshoreText: "SE / ESE / S winds",
+        access: "2WD (Sealed road)",
+        facilities: "Toilets, picnic tables, walking trail, kayak launch",
+        description: "Faces NW into calm Spalding Cove waters. Ideal shelter when South-Easterly trade winds blow offshore."
+      },
+      {
+        id: "fisherman-point",
+        name: "Fisherman Point Campground",
+        region: "Port Lincoln & Lincoln NP",
+        authority: "Lincoln National Park (NPWS SA)",
+        lat: -34.7574,
+        lon: 135.9851,
+        proximityMeters: 50,
+        coastCardinal: "W",
+        coastGroup: "W",
+        coastFacingDeg: 275,
+        idealOffshoreText: "E / ENE / ESE winds",
+        access: "2WD",
+        facilities: "Toilets, shared fire pits, cliff & beach access",
+        description: "West-facing shoreline inside Spalding Cove. Stays glassy and calm under Easterly breezes."
+      },
+      {
+        id: "taylors-landing",
+        name: "Taylors Landing Campground",
+        region: "Port Lincoln & Lincoln NP",
+        authority: "Lincoln National Park (NPWS SA)",
+        lat: -34.8867,
+        lon: 136.0014,
+        proximityMeters: 45,
+        coastCardinal: "E",
+        coastGroup: "E",
+        coastFacingDeg: 85,
+        idealOffshoreText: "W / WNW / WSW winds",
+        access: "2WD (Gravel road)",
+        facilities: "Toilets, beach boat launch, 5 bayside sites",
+        description: "East-facing beach looking out to Taylor Island. Protected when Westerly or North-Westerly winds blow offshore."
+      },
+      {
+        id: "memory-cove",
+        name: "Memory Cove Wilderness Area",
+        region: "Port Lincoln & Lincoln NP",
+        authority: "Lincoln NP Wilderness Area (Gate Key Required)",
+        lat: -34.9309,
+        lon: 135.9648,
+        proximityMeters: 30,
+        coastCardinal: "NE",
+        coastGroup: "N",
+        coastFacingDeg: 35,
+        idealOffshoreText: "SW / S / WSW winds",
+        access: "4WD Only (Max 15 vehicles/day)",
+        facilities: "Composting toilets, table shelters, 5 beachfront sites",
+        description: "Iconic granite headland bay facing NE. Surrounded by high hills that block Southerly and South-Westerly winds."
+      },
+      {
+        id: "whalers-way",
+        name: "Whalers Way (Redbanks / Groper Bay)",
+        region: "Port Lincoln & Lincoln NP",
+        authority: "Permit via Port Lincoln Visitor Centre",
+        lat: -34.9458,
+        lon: 135.6708,
+        proximityMeters: 90,
+        coastCardinal: "S",
+        coastGroup: "S",
+        coastFacingDeg: 195,
+        idealOffshoreText: "N / NNE / NNW winds",
+        access: "2WD / High Clearance",
+        facilities: "Unserviced bush camping (BYO everything)",
+        description: "Dramatic Southern Ocean limestone cliffs facing SSW. Best visited during light Northerly offshore winds."
+      },
+      {
+        id: "yangie-bay",
+        name: "Yangie Bay Campground",
+        region: "Coffin Bay & Lower West",
+        authority: "Coffin Bay National Park (NPWS SA)",
+        lat: -34.6400,
+        lon: 135.3616,
+        proximityMeters: 40,
+        coastCardinal: "N",
+        coastGroup: "N",
+        coastFacingDeg: 10,
+        idealOffshoreText: "S / SSE / SSW winds",
+        access: "2WD (Sealed road)",
+        facilities: "Toilets, sheltered picnic area, kayak launch",
+        description: "Faces North into a heavily protected shallow inlet. High southern dunes block Southerly winds."
+      },
+      {
+        id: "black-springs",
+        name: "Black Springs Campground",
+        region: "Coffin Bay & Lower West",
+        authority: "Coffin Bay National Park (NPWS SA)",
+        lat: -34.5658,
+        lon: 135.3100,
+        proximityMeters: 50,
+        coastCardinal: "E",
+        coastGroup: "E",
+        coastFacingDeg: 95,
+        idealOffshoreText: "W / WSW / WNW winds",
+        access: "4WD Only (Sand track)",
+        facilities: "Drop toilet, 8 bush sites in sheoak woodland",
+        description: "East-facing calm bay inside Coffin Bay peninsula. Glassy conditions during Westerly offshore breezes."
+      },
+      {
+        id: "morgans-landing",
+        name: "Morgan's Landing (Seven Mile Beach)",
+        region: "Coffin Bay & Lower West",
+        authority: "Coffin Bay National Park (NPWS SA)",
+        lat: -34.5283,
+        lon: 135.2750,
+        proximityMeters: 75,
+        coastCardinal: "N",
+        coastGroup: "N",
+        coastFacingDeg: 355,
+        idealOffshoreText: "S / SSE / SSW winds",
+        access: "4WD Only",
+        facilities: "Drop toilets, 5 sites near beach launch",
+        description: "Faces North onto crystal-clear water. Protected from Southern Ocean swell and Southerly winds."
+      },
+      {
+        id: "farm-beach",
+        name: "Farm Beach Campground",
+        region: "Coffin Bay & Lower West",
+        authority: "Lower Eyre Council (WikiCamps Favourite)",
+        lat: -34.4967,
+        lon: 135.3978,
+        proximityMeters: 25,
+        coastCardinal: "W",
+        coastGroup: "W",
+        coastFacingDeg: 265,
+        idealOffshoreText: "E / ENE / ESE winds",
+        access: "2WD (Caravan friendly)",
+        facilities: "Flushing toilets, cold showers, direct beach boat launch",
+        description: "Popular budget council camp right on the foreshore facing West. Offshore and glassy under Easterly winds."
+      },
+      {
+        id: "greenly-beach",
+        name: "Greenly Beach Campground",
+        region: "Coffin Bay & Lower West",
+        authority: "Lower Eyre Council",
+        lat: -34.3461,
+        lon: 135.2364,
+        proximityMeters: 60,
+        coastCardinal: "W",
+        coastGroup: "W",
+        coastFacingDeg: 255,
+        idealOffshoreText: "E / ENE / ESE winds",
+        access: "2WD (Gravel road)",
+        facilities: "Drop toilets, sunset lookouts, rock pools",
+        description: "Spectacular West-facing surf & rock-pool beach. Needs light Easterly offshore winds for calm coastal camping."
+      },
+      {
+        id: "sheringa-beach",
+        name: "Sheringa Beach Campground",
+        region: "West Coast (Elliston to Streaky Bay)",
+        authority: "Elliston District Council",
+        lat: -33.8617,
+        lon: 135.1614,
+        proximityMeters: 70,
+        coastCardinal: "SW",
+        coastGroup: "S",
+        coastFacingDeg: 215,
+        idealOffshoreText: "NE / NNE / ENE winds",
+        access: "2WD",
+        facilities: "Eco toilets, dump point nearby, dog-friendly loops",
+        description: "Sweeping SW-facing white sand beach and sanctuary lagoon. Ideal during North-Easterly offshore winds."
+      },
+      {
+        id: "locks-well",
+        name: "Locks Well Beach Campground",
+        region: "West Coast (Elliston to Streaky Bay)",
+        authority: "Elliston District Council",
+        lat: -33.7022,
+        lon: 134.9964,
+        proximityMeters: 110,
+        coastCardinal: "W",
+        coastGroup: "W",
+        coastFacingDeg: 250,
+        idealOffshoreText: "E / ENE / NE winds",
+        access: "2WD",
+        facilities: "Toilets, sheltered bush bays, staircase to salmon beach",
+        description: "Famous salmon fishing cliffside camp facing WSW. Sheltered under Easterly and North-Easterly winds."
+      },
+      {
+        id: "tractor-beach",
+        name: "Tractor Beach Campground (Sceale Bay)",
+        region: "West Coast (Elliston to Streaky Bay)",
+        authority: "Streaky Bay District Council",
+        lat: -32.9922,
+        lon: 134.1856,
+        proximityMeters: 35,
+        coastCardinal: "N",
+        coastGroup: "N",
+        coastFacingDeg: 15,
+        idealOffshoreText: "S / SSW / SSE winds",
+        access: "2WD (Unsealed)",
+        facilities: "Self-contained vehicles, right behind foredune",
+        description: "Nestled at the southern curve of Sceale Bay facing NNE, giving rare West Coast shelter from Southerly winds."
+      },
+      {
+        id: "lipson-cove",
+        name: "Lipson Cove Campground",
+        region: "Spencer Gulf (East Coast)",
+        authority: "Tumby Bay District Council",
+        lat: -34.2597,
+        lon: 136.2619,
+        proximityMeters: 30,
+        coastCardinal: "E",
+        coastGroup: "E",
+        coastFacingDeg: 105,
+        idealOffshoreText: "W / WNW / NW winds",
+        access: "2WD (Caravan friendly)",
+        facilities: "Toilets, beachfront sites beside Lipson Island",
+        description: "East-coast Spencer Gulf gem facing ESE. Completely sheltered when Westerly or North-Westerly winds blow."
+      }
+    ];
+
+    // State storage
+    let forecastDataBySite = {};
+    let evaluatedSites = [];
+    let selectedSiteId = "september-beach";
+    let mapInstance = null;
+    let mapLayers = {};
+    let currentLayerKey = "googleHybrid";
+    let mapMarkers = [];
+    let showEmbeddedGoogleMap = false;
+
+    // =========================================================================
+    // 2. WIND & COASTAL ASPECT VECTOR MATHEMATICS
+    // =========================================================================
+    function angleDifference(deg1, deg2) {
+      return Math.abs(((deg1 - deg2 + 540) % 360) - 180);
+    }
+
+    function classifyWindToCoast(windFromDeg, coastFacingDeg) {
+      const idealOffshoreFromDeg = (coastFacingDeg + 180) % 360;
+      const diffFromOffshore = angleDifference(windFromDeg, idealOffshoreFromDeg);
+
+      if (diffFromOffshore <= 55) {
+        return {
+          type: "OFFSHORE",
+          label: "Offshore",
+          diffDeg: Math.round(diffFromOffshore),
+          badgeClass: "bg-sky-500/20 text-sky-300 border-sky-500/30"
+        };
+      } else if (diffFromOffshore <= 125) {
+        return {
+          type: "CROSS",
+          label: "Cross-shore",
+          diffDeg: Math.round(diffFromOffshore),
+          badgeClass: "bg-amber-500/20 text-amber-300 border-amber-500/30"
+        };
+      } else {
+        return {
+          type: "ONSHORE",
+          label: "Onshore",
+          diffDeg: Math.round(diffFromOffshore),
+          badgeClass: "bg-rose-500/20 text-rose-300 border-rose-500/30"
+        };
+      }
+    }
+
+    function degToCompass(deg) {
+      const dirs = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+      return dirs[Math.round(deg / 22.5) % 16];
+    }
+
+    function averageAngles(angles) {
+      if (!angles.length) return 0;
+      let sinSum = 0, cosSum = 0;
+      for (const a of angles) {
+        const rad = (a * Math.PI) / 180;
+        sinSum += Math.sin(rad);
+        cosSum += Math.cos(rad);
+      }
+      let mean = (Math.atan2(sinSum / angles.length, cosSum / angles.length) * 180) / Math.PI;
+      return (mean + 360) % 360;
+    }
+
+    // Destination point given lat/lon, bearing (deg), and distance (km) for drawing beach aspect arrows
+    function destinationPoint(lat, lon, bearingDeg, distanceKm) {
+      const R = 6371;
+      const d = distanceKm / R;
+      const brng = (bearingDeg * Math.PI) / 180;
+      const lat1 = (lat * Math.PI) / 180;
+      const lon1 = (lon * Math.PI) / 180;
+
+      const lat2 = Math.asin(
+        Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brng)
+      );
+      const lon2 =
+        lon1 +
+        Math.atan2(
+          Math.sin(brng) * Math.sin(d) * Math.cos(lat1),
+          Math.cos(d) - Math.sin(lat1) * Math.sin(lat2)
+        );
+      return [(lat2 * 180) / Math.PI, (lon2 * 180) / Math.PI];
+    }
+
+    // =========================================================================
+    // 3. FETCH 7-DAY HOURLY WEATHER FROM OPEN-METEO API
+    // =========================================================================
+    async function fetchAllForecasts() {
+      const statusBadge = document.getElementById("statusBadge");
+      statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400 animate-ping"></span> Fetching 7-day hourly data for ${CAMPGROUNDS.length} sites...`;
+
+      try {
+        const lats = CAMPGROUNDS.map(c => c.lat).join(",");
+        const lons = CAMPGROUNDS.map(c => c.lon).join(",");
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m&timezone=Australia%2FAdelaide&forecast_days=7`;
+
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+
+        const resultsArray = Array.isArray(data) ? data : [data];
+        resultsArray.forEach((siteForecast, idx) => {
+          const camp = CAMPGROUNDS[idx];
+          if (camp && siteForecast.hourly) {
+            forecastDataBySite[camp.id] = siteForecast.hourly;
+          }
+        });
+
+        const nowStr = new Date().toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit" });
+        document.getElementById("lastUpdatedText").textContent = `Live BOM/ECMWF Open-Meteo Feed • Updated ${nowStr} ACST`;
+        statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Live Weather Active (${CAMPGROUNDS.length} Campgrounds)`;
+        statusBadge.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30";
+
+        recalculateAndRender();
+      } catch (err) {
+        console.error("Weather fetch error:", err);
+        statusBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400"></span> Forecast API Error - Retrying...`;
+      }
+    }
+
+    // =========================================================================
+    // 4. EVALUATE CAMPING WINDOWS & SCORE EACH DAY/SITE
+    // =========================================================================
+    function getCriteria() {
+      return {
+        maxWind: parseFloat(document.getElementById("maxWindInput").value),
+        minTemp: parseFloat(document.getElementById("minTempInput").value),
+        maxRain: parseFloat(document.getElementById("maxRainInput").value),
+        windMode: document.getElementById("windModeInput").value,
+        minDays: parseInt(document.getElementById("minDaysInput").value, 10),
+        region: document.getElementById("regionFilter").value,
+        coastGroup: document.getElementById("coastFilter").value
+      };
+    }
+
+    function updateCriteriaUI() {
+      const c = getCriteria();
+      document.getElementById("maxWindVal").textContent = `${c.maxWind} km/h`;
+      document.getElementById("minTempVal").textContent = `${c.minTemp} °C`;
+      document.getElementById("maxRainVal").textContent = `${c.maxRain.toFixed(1)} mm`;
+      document.getElementById("minDaysVal").textContent = `${c.minDays}+ Days`;
+      recalculateAndRender();
+    }
+
+    function evaluateCampground(camp, criteria) {
+      const hourly = forecastDataBySite[camp.id];
+      if (!hourly) return null;
+
+      const dayGroups = {};
+      hourly.time.forEach((isoTime, idx) => {
+        const [datePart, timePart] = isoTime.split("T");
+        const hourNum = parseInt(timePart.split(":")[0], 10);
+        if (!dayGroups[datePart]) {
+          dayGroups[datePart] = { allHours: [], daylightHours: [] };
+        }
+        const record = {
+          time: isoTime,
+          hour: hourNum,
+          temp: hourly.temperature_2m[idx],
+          rain: hourly.precipitation[idx],
+          windSpeed: hourly.wind_speed_10m[idx],
+          windGust: hourly.wind_gusts_10m[idx],
+          windDir: hourly.wind_direction_10m[idx],
+          alignment: classifyWindToCoast(hourly.wind_direction_10m[idx], camp.coastFacingDeg)
+        };
+        dayGroups[datePart].allHours.push(record);
+        if (hourNum >= 7 && hourNum <= 19) {
+          dayGroups[datePart].daylightHours.push(record);
+        }
+      });
+
+      const days = Object.keys(dayGroups).sort().map(dateStr => {
+        const dHours = dayGroups[dateStr].daylightHours;
+        const allHours = dayGroups[dateStr].allHours;
+
+        const maxTemp = Math.max(...dHours.map(h => h.temp));
+        const minTemp = Math.min(...allHours.map(h => h.temp));
+        const avgWind = dHours.reduce((s, h) => s + h.windSpeed, 0) / dHours.length;
+        const maxWind = Math.max(...dHours.map(h => h.windSpeed));
+        const maxGust = Math.max(...dHours.map(h => h.windGust));
+        const totalRain = allHours.reduce((s, h) => s + h.rain, 0);
+        const meanWindDir = averageAngles(dHours.map(h => h.windDir));
+        const dominantAlignment = classifyWindToCoast(meanWindDir, camp.coastFacingDeg);
+
+        const offshoreHoursCount = dHours.filter(h => h.alignment.type === "OFFSHORE").length;
+        const offshoreRatio = offshoreHoursCount / dHours.length;
+
+        const windSpeedOk = avgWind <= criteria.maxWind;
+        const tempOk = maxTemp >= criteria.minTemp;
+        const rainOk = totalRain <= criteria.maxRain;
+
+        let windDirOk = true;
+        if (criteria.windMode === "strict_offshore") {
+          windDirOk = dominantAlignment.type === "OFFSHORE";
+        } else if (criteria.windMode === "offshore_or_calm") {
+          windDirOk = (dominantAlignment.type === "OFFSHORE") || (avgWind <= 12);
+        } else if (criteria.windMode === "not_onshore") {
+          windDirOk = dominantAlignment.type !== "ONSHORE" || avgWind <= 10;
+        }
+
+        const isIdeal = windSpeedOk && tempOk && rainOk && windDirOk;
+
+        let score = 100;
+        if (avgWind > 10) score -= (avgWind - 10) * 2.4;
+        if (dominantAlignment.type === "OFFSHORE") score += 10;
+        if (dominantAlignment.type === "ONSHORE") score -= 22;
+        if (maxTemp < criteria.minTemp) score -= (criteria.minTemp - maxTemp) * 5;
+        if (totalRain > 0.2) score -= totalRain * 12;
+        score = Math.max(0, Math.min(100, Math.round(score)));
+
+        return {
+          dateStr,
+          maxTemp: Math.round(maxTemp * 10) / 10,
+          minTemp: Math.round(minTemp * 10) / 10,
+          avgWind: Math.round(avgWind * 10) / 10,
+          maxWind: Math.round(maxWind),
+          maxGust: Math.round(maxGust),
+          totalRain: Math.round(totalRain * 10) / 10,
+          meanWindDir: Math.round(meanWindDir),
+          compassDir: degToCompass(meanWindDir),
+          alignment: dominantAlignment,
+          offshoreRatio,
+          isIdeal,
+          score,
+          daylightHours: dHours,
+          allHours
+        };
+      });
+
+      const windows = [];
+      let currentStreak = [];
+      for (const day of days) {
+        if (day.isIdeal) {
+          currentStreak.push(day);
+        } else {
+          if (currentStreak.length >= criteria.minDays) {
+            windows.push([...currentStreak]);
+          }
+          currentStreak = [];
+        }
+      }
+      if (currentStreak.length >= criteria.minDays) {
+        windows.push([...currentStreak]);
+      }
+
+      const idealDaysCount = days.filter(d => d.isIdeal).length;
+      const bestScore = Math.max(...days.map(d => d.score));
+
+      return {
+        camp,
+        days,
+        windows,
+        idealDaysCount,
+        bestScore
+      };
+    }
+
+    // =========================================================================
+    // 5. KEYLESS MULTI-PROVIDER MAP (GOOGLE SATELLITE, GOOGLE TERRAIN, ESRI, OSM)
+    // =========================================================================
+    function initMap() {
+      if (mapInstance) return;
+
+      // Keyless tile providers that work out-of-the-box without any API key
+      mapLayers = {
+        googleHybrid: L.tileLayer("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", {
+          maxZoom: 20,
+          attribution: "Map data &copy; Google Satellite Hybrid (Keyless)"
+        }),
+        googleTerrain: L.tileLayer("https://mt1.google.com/vt/lyrs=p&x={x}&y={y}&z={z}", {
+          maxZoom: 20,
+          attribution: "Map data &copy; Google Terrain &amp; Streets (Keyless)"
+        }),
+        esriSat: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+          maxZoom: 19,
+          attribution: "Tiles &copy; Esri World Imagery"
+        }),
+        osm: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: "&copy; OpenStreetMap contributors"
+        })
+      };
+
+      mapInstance = L.map("map", {
+        center: [-34.62, 135.60],
+        zoom: 8,
+        layers: [mapLayers.googleHybrid]
+      });
+    }
+
+    function setBaseMap(layerKey) {
+      initMap();
+      if (!mapLayers[layerKey]) return;
+
+      Object.keys(mapLayers).forEach(k => {
+        if (mapInstance.hasLayer(mapLayers[k])) {
+          mapInstance.removeLayer(mapLayers[k]);
+        }
+        const btn = document.getElementById(`btn-${k}`);
+        if (btn) {
+          btn.className = k === layerKey
+            ? "px-2 py-1 rounded font-semibold bg-sky-500 text-slate-950 transition"
+            : "px-2 py-1 rounded font-semibold text-slate-300 hover:text-white transition";
+        }
+      });
+
+      mapLayers[layerKey].addTo(mapInstance);
+      currentLayerKey = layerKey;
+    }
+
+    function renderMap() {
+      initMap();
+      mapMarkers.forEach(m => mapInstance.removeLayer(m));
+      mapMarkers = [];
+
+      evaluatedSites.forEach(item => {
+        const { camp, windows, idealDaysCount, bestScore } = item;
+        let color = "#f43f5e"; // Rose (exposed)
+        if (windows.length > 0) {
+          color = "#10b981"; // Emerald (ideal window)
+        } else if (bestScore >= 68) {
+          color = "#f59e0b"; // Amber
+        }
+
+        // Draw beach aspect line showing the direction the beach faces out toward the ocean
+        const coastRayEnd = destinationPoint(camp.lat, camp.lon, camp.coastFacingDeg, 3.2);
+        const aspectLine = L.polyline([[camp.lat, camp.lon], coastRayEnd], {
+          color: "#38bdf8",
+          weight: 2.5,
+          dashArray: "4, 4",
+          opacity: 0.9
+        }).addTo(mapInstance);
+        mapMarkers.push(aspectLine);
+
+        const markerHtml = `
+          <div style="
+            background:${color};
+            width:30px;height:30px;border-radius:9999px;
+            display:flex;align-items:center;justify-content:center;
+            border:2px solid #0f172a;box-shadow:0 0 12px ${color};
+            font-size:10px;font-weight:800;color:#0f172a;
+          ">
+            ${camp.coastCardinal}
+          </div>
+        `;
+
+        const icon = L.divIcon({
+          html: markerHtml,
+          className: "",
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+
+        const marker = L.marker([camp.lat, camp.lon], { icon }).addTo(mapInstance);
+        marker.bindPopup(`
+          <div class="text-xs space-y-1.5 min-w-[200px]">
+            <div class="font-bold text-sm text-sky-300">${camp.name}</div>
+            <div class="text-slate-300"><strong>Coast Aspect:</strong> Faces ${camp.coastCardinal} (${camp.coastFacingDeg}°) • ${camp.proximityMeters}m to water</div>
+            <div class="text-slate-300"><strong>Offshore Shelter:</strong> ${camp.idealOffshoreText}</div>
+            <div class="text-emerald-300 font-semibold">${idealDaysCount} Ideal Day(s) in next 7 days</div>
+            <div class="pt-1 flex gap-1.5">
+              <button onclick="zoomToCampground('${camp.id}')" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-semibold py-1 px-2 rounded text-center">
+                🔍 Zoom Beach
+              </button>
+              <button onclick="selectCampground('${camp.id}')" class="flex-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold py-1 px-2 rounded text-center">
+                Hourly Data ↓
+              </button>
+            </div>
+          </div>
+        `);
+
+        marker.on("click", () => {
+          selectedSiteId = camp.id;
+          renderSiteDetail(camp.id);
+        });
+
+        mapMarkers.push(marker);
+      });
+    }
+
+    function zoomToCampground(siteId) {
+      const camp = CAMPGROUNDS.find(c => c.id === siteId);
+      if (!camp || !mapInstance) return;
+      setBaseMap("googleHybrid");
+      mapInstance.setView([camp.lat, camp.lon], 15, { animate: true });
+    }
+
+    // =========================================================================
+    // 6. RENDER LEADERBOARD, 7-DAY MATRIX & HOURLY INSPECTOR
+    // =========================================================================
+    function recalculateAndRender() {
+      const criteria = getCriteria();
+
+      evaluatedSites = CAMPGROUNDS
+        .filter(c => criteria.region === "ALL" || c.region === criteria.region)
+        .filter(c => criteria.coastGroup === "ALL" || c.coastGroup === criteria.coastGroup)
+        .map(c => evaluateCampground(c, criteria))
+        .filter(Boolean);
+
+      renderMap();
+      renderTopWindows(criteria);
+      renderMatrixTable();
+      renderSiteDetail(selectedSiteId);
+    }
+
+    function formatShortDate(dateStr) {
+      const d = new Date(dateStr + "T12:00:00");
+      return d.toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
+    }
+
+    function renderTopWindows(criteria) {
+      const container = document.getElementById("topWindowsContainer");
+      const badge = document.getElementById("windowCountBadge");
+
+      const allWindows = [];
+      evaluatedSites.forEach(item => {
+        item.windows.forEach(winDays => {
+          const avgScore = Math.round(winDays.reduce((s, d) => s + d.score, 0) / winDays.length);
+          const avgWind = (winDays.reduce((s, d) => s + d.avgWind, 0) / winDays.length).toFixed(1);
+          const maxTemp = Math.max(...winDays.map(d => d.maxTemp)).toFixed(0);
+          allWindows.push({
+            camp: item.camp,
+            days: winDays,
+            length: winDays.length,
+            avgScore,
+            avgWind,
+            maxTemp
+          });
+        });
+      });
+
+      allWindows.sort((a, b) => (b.length - a.length) || (b.avgScore - a.avgScore));
+      badge.textContent = `${allWindows.length} Window${allWindows.length === 1 ? "" : "s"} Found`;
+
+      if (allWindows.length === 0) {
+        container.innerHTML = `
+          <div class="p-4 rounded-lg bg-slate-900/60 border border-white/10 text-xs text-slate-300 space-y-2">
+            <div class="font-semibold text-amber-300">No multi-hour windows match your exact filter combination.</div>
+            <p class="text-slate-400">Try raising the <strong>Max Wind Speed</strong> slider slightly (e.g., to 24 km/h) or switching the Wind-to-Coast Rule to <em>Offshore or Cross-shore</em>.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = allWindows.slice(0, 10).map(win => {
+        const startStr = formatShortDate(win.days[0].dateStr);
+        const endStr = formatShortDate(win.days[win.days.length - 1].dateStr);
+        const dateLabel = win.length === 1 ? startStr : `${startStr} → ${endStr} (${win.length} Days)`;
+
+        return `
+          <div onclick="selectCampground('${win.camp.id}')" class="p-3 rounded-lg bg-slate-900/70 hover:bg-slate-800/90 border border-white/10 cursor-pointer transition flex items-center justify-between gap-3">
+            <div class="space-y-1">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  ${dateLabel}
+                </span>
+                <span class="text-[11px] text-sky-300 font-medium">
+                  Faces ${win.camp.coastCardinal} (${win.camp.proximityMeters}m to water)
+                </span>
+              </div>
+              <div class="font-bold text-sm text-white">${win.camp.name}</div>
+              <div class="text-[11px] text-slate-400">
+                Avg Daytime Wind: <strong class="text-slate-200">${win.avgWind} km/h</strong> • Peak Temp: <strong class="text-amber-300">${win.maxTemp}°C</strong> • ${win.camp.access}
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-lg font-extrabold text-emerald-400">${win.avgScore}%</div>
+              <div class="text-[10px] text-slate-400">Match Score</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderMatrixTable() {
+      const headerRow = document.getElementById("matrixHeaderRow");
+      const body = document.getElementById("matrixBody");
+
+      if (!evaluatedSites.length) {
+        body.innerHTML = `<tr><td colspan="8" class="p-4 text-center text-slate-400">No sites match current filter.</td></tr>`;
+        return;
+      }
+
+      const sampleDays = evaluatedSites[0].days;
+      headerRow.innerHTML = `
+        <th class="py-2.5 px-3 min-w-[240px]">Campground &amp; Coast Orientation</th>
+        ${sampleDays.map(d => `<th class="py-2.5 px-2.5 text-center min-w-[115px]">${formatShortDate(d.dateStr)}</th>`).join("")}
+      `;
+
+      body.innerHTML = evaluatedSites.map(item => {
+        const { camp, days } = item;
+        const isSelected = camp.id === selectedSiteId;
+
+        return `
+          <tr onclick="selectCampground('${camp.id}')" class="cursor-pointer transition ${isSelected ? 'bg-sky-500/10' : 'hover:bg-white/5'}">
+            <td class="py-3 px-3">
+              <div class="font-bold text-white flex items-center gap-1.5">
+                <span>${camp.name}</span>
+              </div>
+              <div class="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-300 font-semibold border border-white/10">
+                  Coast Faces ${camp.coastCardinal} (${camp.coastFacingDeg}°)
+                </span>
+                <span>• ${camp.proximityMeters}m to beach</span>
+              </div>
+              <div class="text-[10px] text-slate-500 mt-0.5">Ideal Offshore: ${camp.idealOffshoreText}</div>
+            </td>
+            ${days.map(d => {
+              const cellBg = d.isIdeal
+                ? "bg-emerald-500/15 border border-emerald-500/40"
+                : "bg-slate-900/40 border border-white/5";
+
+              return `
+                <td class="p-1.5 text-center align-middle">
+                  <div class="rounded-lg p-2 ${cellBg} space-y-1">
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="font-bold ${d.isIdeal ? 'text-emerald-300' : 'text-slate-200'}">
+                        ${d.isIdeal ? '★ ' : ''}${d.avgWind} <span class="text-[9px] font-normal">km/h</span>
+                      </span>
+                      <span class="text-amber-300 font-semibold">${d.maxTemp.toFixed(0)}°C</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="text-[10px] text-slate-300 font-medium">${d.compassDir}</span>
+                      <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold border ${d.alignment.badgeClass}">
+                        ${d.alignment.label}
+                      </span>
+                    </div>
+                    <div class="text-[9px] text-slate-400 flex justify-between">
+                      <span>Gust ${d.maxGust}</span>
+                      <span>${d.totalRain > 0 ? `🌧️ ${d.totalRain}mm` : '☀️ Dry'}</span>
+                    </div>
+                  </div>
+                </td>
+              `;
+            }).join("")}
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function selectCampground(siteId) {
+      selectedSiteId = siteId;
+      renderMatrixTable();
+      renderSiteDetail(siteId);
+      const camp = CAMPGROUNDS.find(c => c.id === siteId);
+      if (camp && mapInstance) {
+        mapInstance.panTo([camp.lat, camp.lon], { animate: true });
+      }
+      const detailEl = document.getElementById("detailSection");
+      detailEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function toggleEmbeddedGoogleMap() {
+      showEmbeddedGoogleMap = !showEmbeddedGoogleMap;
+      renderSiteDetail(selectedSiteId);
+    }
+
+    function renderSiteDetail(siteId) {
+      const container = document.getElementById("detailContent");
+      const item = evaluatedSites.find(x => x.camp.id === siteId) || evaluatedSites[0];
+      if (!item) return;
+
+      const { camp, days } = item;
+
+      container.innerHTML = `
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-white/10">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-lg font-bold text-white">${camp.name}</h2>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                Coast Faces ${camp.coastCardinal} (${camp.coastFacingDeg}°)
+              </span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-white/10">
+                📍 ${camp.proximityMeters}m from high-water mark
+              </span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                🚙 ${camp.access}
+              </span>
+            </div>
+            <p class="text-xs text-slate-300 mt-1.5">${camp.description}</p>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              <strong>Facilities:</strong> ${camp.facilities} • <strong>Authority:</strong> ${camp.authority} • <strong>GPS:</strong> ${camp.lat.toFixed(4)}, ${camp.lon.toFixed(4)}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button onclick="zoomToCampground('${camp.id}')"
+               class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition">
+              🔍 Zoom Satellite Map Above
+            </button>
+            <button onclick="toggleEmbeddedGoogleMap()"
+               class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/80 hover:bg-emerald-500 text-white transition">
+              ${showEmbeddedGoogleMap ? '✕ Hide Embedded Google Map' : '🗺️ Embed Google Map Here'}
+            </button>
+            <a href="https://www.windy.com/${camp.lat}/${camp.lon}?${camp.lat},${camp.lon},12" target="_blank" rel="noopener"
+               class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600/80 hover:bg-rose-500 text-white transition">
+              🌊 Open in Windy.com
+            </a>
+          </div>
+        </div>
+
+        ${showEmbeddedGoogleMap ? `
+          <div class="mt-4 rounded-xl overflow-hidden border border-white/15 bg-slate-900">
+            <div class="px-3 py-1.5 bg-slate-800/80 text-[11px] text-slate-300 flex justify-between items-center">
+              <span><strong>Keyless Google Satellite Embed:</strong> ${camp.name} (${camp.lat.toFixed(4)}, ${camp.lon.toFixed(4)})</span>
+              <span class="text-sky-300">Coast Faces ${camp.coastCardinal} (${camp.coastFacingDeg}°)</span>
+            </div>
+            <iframe
+              width="100%"
+              height="320"
+              style="border:0"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"
+              src="https://maps.google.com/maps?q=${camp.lat},${camp.lon}&t=k&z=15&ie=UTF8&iwloc=&output=embed">
+            </iframe>
+          </div>
+        ` : ''}
+
+        <!-- Day Selector Tabs -->
+        <div class="mt-4">
+          <div class="text-xs text-slate-400 mb-2">Select a day below to inspect hour-by-hour wind speed, gusts, offshore angle &amp; temperature (7:00 AM – 7:00 PM):</div>
+          <div class="flex flex-wrap gap-2" id="dayTabsContainer">
+            ${days.map((d, idx) => `
+              <button onclick="renderHourlyDayTable('${camp.id}', ${idx})" id="dayTab-${idx}"
+                class="px-3 py-2 rounded-lg text-xs font-semibold border transition ${idx === 0 ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-slate-900/70 text-slate-300 border-white/10 hover:bg-slate-800'}">
+                <div>${formatShortDate(d.dateStr)} ${d.isIdeal ? '★' : ''}</div>
+                <div class="text-[10px] opacity-80">${d.avgWind} km/h • ${d.maxTemp.toFixed(0)}°C</div>
+              </button>
+            `).join("")}
+          </div>
+        </div>
+
+        <div id="hourlyTableWrapper" class="mt-4 overflow-x-auto"></div>
+      `;
+
+      renderHourlyDayTable(camp.id, 0);
+    }
+
+    function renderHourlyDayTable(siteId, dayIdx) {
+      const item = evaluatedSites.find(x => x.camp.id === siteId);
+      if (!item) return;
+
+      item.days.forEach((_, idx) => {
+        const btn = document.getElementById(`dayTab-${idx}`);
+        if (btn) {
+          btn.className = idx === dayIdx
+            ? "px-3 py-2 rounded-lg text-xs font-semibold border transition bg-sky-500 text-slate-950 border-sky-400"
+            : "px-3 py-2 rounded-lg text-xs font-semibold border transition bg-slate-900/70 text-slate-300 border-white/10 hover:bg-slate-800";
+        }
+      });
+
+      const day = item.days[dayIdx];
+      const wrapper = document.getElementById("hourlyTableWrapper");
+
+      wrapper.innerHTML = `
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-white/10 text-[11px] text-slate-400 uppercase">
+              <th class="py-2 px-2">Hour</th>
+              ${day.daylightHours.map(h => `<th class="py-2 px-2 text-center">${h.hour}:00</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-white/10">
+            <tr>
+              <td class="py-2 px-2 font-semibold text-slate-300">Temp (°C)</td>
+              ${day.daylightHours.map(h => `<td class="py-2 px-2 text-center text-amber-300 font-bold">${h.temp.toFixed(1)}°</td>`).join("")}
+            </tr>
+            <tr>
+              <td class="py-2 px-2 font-semibold text-slate-300">Wind (km/h)</td>
+              ${day.daylightHours.map(h => `
+                <td class="py-2 px-2 text-center font-bold ${h.windSpeed <= 18 ? 'text-emerald-300' : h.windSpeed <= 25 ? 'text-amber-300' : 'text-rose-400'}">
+                  ${h.windSpeed.toFixed(0)}
+                </td>
+              `).join("")}
+            </tr>
+            <tr>
+              <td class="py-2 px-2 font-semibold text-slate-300">Gusts (km/h)</td>
+              ${day.daylightHours.map(h => `<td class="py-2 px-2 text-center text-slate-400">${h.windGust.toFixed(0)}</td>`).join("")}
+            </tr>
+            <tr>
+              <td class="py-2 px-2 font-semibold text-slate-300">Wind From</td>
+              ${day.daylightHours.map(h => `<td class="py-2 px-2 text-center text-slate-200">${degToCompass(h.windDir)} (${h.windDir}°)</td>`).join("")}
+            </tr>
+            <tr>
+              <td class="py-2 px-2 font-semibold text-slate-300">Coast Alignment</td>
+              ${day.daylightHours.map(h => `
+                <td class="py-2 px-1 text-center">
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${h.alignment.badgeClass}">
+                    ${h.alignment.label}
+                  </span>
+                </td>
+              `).join("")}
+            </tr>
+            <tr>
+              <td class="py-2 px-2 font-semibold text-slate-300">Rain (mm)</td>
+              ${day.daylightHours.map(h => `<td class="py-2 px-2 text-center ${h.rain > 0 ? 'text-sky-400 font-bold' : 'text-slate-500'}">${h.rain.toFixed(1)}</td>`).join("")}
+            </tr>
+          </tbody>
+        </table>
+      `;
+    }
+
+    // =========================================================================
+    // 7. ADD CUSTOM WIKICAMPS SPOT MODAL
+    // =========================================================================
+    function openAddModal() {
+      const m = document.getElementById("addSpotModal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function closeAddModal() {
+      const m = document.getElementById("addSpotModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+
+    async function handleAddCustomSpot(e) {
+      e.preventDefault();
+      const name = document.getElementById("customName").value.trim();
+      const lat = parseFloat(document.getElementById("customLat").value);
+      const lon = parseFloat(document.getElementById("customLon").value);
+      const facingDeg = parseInt(document.getElementById("customFacing").value, 10);
+      const dist = parseInt(document.getElementById("customDist").value, 10);
+      const region = document.getElementById("customRegion").value;
+      const access = document.getElementById("customAccess").value.trim();
+
+      const cardinal = degToCompass(facingDeg);
+      const offshoreCard = degToCompass((facingDeg + 180) % 360);
+      const groupMap = { 0: "N", 45: "N", 90: "E", 135: "E", 180: "S", 225: "S", 270: "W", 315: "W" };
+
+      const newCamp = {
+        id: "custom-" + Date.now(),
+        name,
+        region,
+        authority: "Custom WikiCamps Spot",
+        lat,
+        lon,
+        proximityMeters: dist,
+        coastCardinal: cardinal,
+        coastGroup: groupMap[facingDeg] || "S",
+        coastFacingDeg: facingDeg,
+        idealOffshoreText: `${offshoreCard} winds`,
+        access,
+        facilities: "User added coastal campsite",
+        description: `Custom coastal campsite facing ${cardinal} (${facingDeg}°), ${dist}m from shoreline.`
+      };
+
+      CAMPGROUNDS.unshift(newCamp);
+      selectedSiteId = newCamp.id;
+      closeAddModal();
+      await fetchAllForecasts();
+    }
+
+    // Boot application
+    window.addEventListener("DOMContentLoaded", () => {
+      fetchAllForecasts();
+    });
+  </script>
+</body>
+</html>
